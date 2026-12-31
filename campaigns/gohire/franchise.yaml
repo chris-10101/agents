@@ -1,0 +1,44 @@
+name: GoHire franchise and multi-site
+audience: >
+  UK franchise groups and multi-site operators that hire regularly for several
+  locations, such as restaurants, gyms, nurseries, care and cleaning companies.
+offer: >
+  One place to run hiring across every site, where head office sees everything and
+  each site manager handles their own location.
+call_to_action: Ask whether they would like a short demo set up around their sites.
+contact_roles:
+  - Head of People or HR
+  - Operations Director
+  - Franchise Director
+  - Talent or Recruitment Manager
+
+scoring_rules:
+  - "Up to 35: runs several UK locations, or a UK franchise network. Five or more is ideal."
+  - "Up to 35: hiring now, ideally similar roles in more than one location."
+  - "Up to 15: head office supports hiring that happens locally, or franchisees hire for themselves."
+  - "Up to 15: roughly 50 to 5,000 employees, in a sector with frequent hiring."
+  - "Score below 30 if it is a recruitment agency, a hiring software company, a public body or not in the UK."
+
+lead_source: prospeo   # prospeo, apollo or csv (reads data/leads.csv)
+
+search:
+  countries: [United Kingdom]
+  # Prospeo's industry names. Apollo ignores these and uses the keywords.
+  industries:
+    - Restaurants
+    - Food and Beverage Services
+    - Hospitality
+    - Wellness and Fitness Services
+    - Child Day Care Services
+    - Home Health Care Services
+    - Individual and Family Services
+    - Janitorial Services
+    - Facilities Services
+    - Vehicle Repair and Maintenance
+  keywords: [franchise, franchisee, multi-site, locations]
+  headcount_ranges: ["51-100", "101-200", "201-500", "501-1000", "1001-2000", "2001-5000"]
+  min_open_jobs: 5
+
+min_score: 65
+research_per_day: 15
+drafts_per_day: 5

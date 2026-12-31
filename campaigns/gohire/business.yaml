@@ -1,0 +1,49 @@
+# Drafted from gohire.io on 31 December 2026. Chris to check before the first real run.
+name: GoHire
+website: https://gohire.io
+product: >
+  Hiring (applicant tracking) and HR software for growing organisations,
+  including franchise and multi-site groups.
+
+# The only things emails may say about GoHire.
+facts:
+  - Posts jobs to multiple job boards in one click and tracks candidates from applied to hired.
+  - A central dashboard shows hiring activity, HR data and team status across every site.
+  - Site managers see and manage only their own location, while head office sees everything.
+  - Each site can have its own careers page under the main brand.
+  - Vacancies are managed by location, so candidates apply to the right site.
+  - Shared templates for job descriptions, screening questions and hiring stages keep hiring consistent.
+  - New starters get the same onboarding process at every location.
+  - Unlimited users on every plan, so every site manager can be invited.
+  - Rated 4.8 out of 5 on G2.
+
+do_not_claim:
+  - Any price for a multi-site or franchise setup. This needs a conversation.
+  - That separate workspaces, careers pages or central reporting come as standard on every plan.
+  - Time saved, cost saved or any other measured result.
+  - That a named company is a customer.
+
+tone: Friendly, clear and direct. Confident without hype. One person writing to another.
+
+signature: |
+  Chris
+  GoHire
+
+opt_out_line: If this isn't relevant, just reply to say so and I won't email you again.
+
+# Companies shown as customers on gohire.io. Add the full customer list here.
+exclude_companies:
+  - Abby Road
+  - Bristol Waste Company
+  - Bubble CiTea
+  - Cathay Investments
+  - DineAmic Hospitality
+  - Glasswall
+  - GolfSuites
+  - Heritage Healthcare
+  - Kyle David Group
+  - Lawrence Cleaning Services
+  - MillerKnoll
+  - Synergy Dental
+  - The Learning Experience UK
+  - YourParkingSpace

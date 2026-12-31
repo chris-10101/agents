@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template: install.sh replaces __ROOT__. Starts at login and restarts if it stops. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.personal-agents.telegram_listener</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__ROOT__/.venv/bin/python</string>
+        <string>-m</string>
+        <string>sales.telegram_listener</string>
+    </array>
+    <key>WorkingDirectory</key><string>__ROOT__</string>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ThrottleInterval</key><integer>30</integer>
+    <key>StandardOutPath</key><string>__ROOT__/data/logs/telegram_listener.log</string>
+    <key>StandardErrorPath</key><string>__ROOT__/data/logs/telegram_listener.log</string>
+</dict>
+</plist>
