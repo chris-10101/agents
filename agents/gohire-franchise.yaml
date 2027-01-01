@@ -1,0 +1,8 @@
+name: GoHire franchise
+job: sales
+campaign: gohire/franchise
+days: [mon, tue, wed, thu, fri]
+at: "07:30"
+daily_budget_usd: 1.75
+tools: [read_page, company_register, web_search]   # what Claude may call itself, from tools/for_claude.py
+enabled: true   # /pause and /resume in Telegram override this

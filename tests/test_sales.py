@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -11,80 +12,25 @@ from core import config
 from core.db import connect, spent_today
 from core.llm import LLM, BadAnswer
 from core.telegram import Telegram, TelegramError
-from integrations import website
-from integrations.leads import Apollo, CsvFile, Lead, LeadPage, LeadSourceError, Prospeo, clean_domain
-from integrations.website import Page
-from sales import daily_run, research
-from sales.telegram_listener import handle
-
-CAMPAIGN = "gohire/franchise"
-OWNER = 42
-
-
-@pytest.fixture
-def db():
-    return connect(":memory:")
-
-
-@pytest.fixture
-def sites(monkeypatch):
-    monkeypatch.setattr(research.research_companies, "__defaults__",
-                        (lambda domain: [Page(f"https://{domain}/", "Jobs in Leeds and York")],))
-
-
-def claude(score=80, body="Hi {first_name},\n\nYou have roles in Leeds and York."):
-    def answer(messages, info):
-        prompt = str(messages)
-        if "<website_pages>" in prompt:
-            data = {"summary": "Runs gyms", "score": score, "reasons": ["Five sites"], "hook": "Leeds and York",
-                    "evidence": [{"claim": "Real", "url": "https://a.com/"},
-                                 {"claim": "Made up", "url": "https://nowhere.com/"}]}
-        else:
-            data = {"subject": "Hiring in Leeds", "body": body}
-        return ModelResponse(parts=[TextPart(json.dumps(data))],
-                             usage=RequestUsage(input_tokens=1000, output_tokens=500))
-    return FunctionModel(answer, profile={"supports_json_schema_output": True})
-
-
-class Source:
-    def __init__(self, *pages):
-        self.pages, self.asked = pages, []
-
-    def fetch(self, search, page):
-        self.asked.append(page)
-        leads = [Lead(d, d) for d in self.pages[page - 1]]
-        return LeadPage(leads, page < len(self.pages))
-
-
-class FakeTelegram(Telegram):
-    def __init__(self):
-        self.owner_id, self.calls = OWNER, []
-
-    def call(self, method, **params):
-        self.calls.append((method, params))
-        return {"message_id": len(self.calls)}
-
-
-def press(action, draft_id=1, user=OWNER):
-    return {"update_id": 1, "callback_query": {"id": "x", "from": {"id": user}, "data": f"{action}:{draft_id}",
-                                               "message": {"message_id": 1}}}
-
-
-def reply(text, to, user=OWNER):
-    return {"update_id": 2, "message": {"from": {"id": user}, "chat": {"type": "private"}, "text": text,
-                                        "reply_to_message": {"message_id": to}}}
-
+from sales import cards, daily_run, investigate, research
+from sales.find import find_companies
+from sales.planner import plan_due
+from sales.write import write_due
+from tests.helpers import CAMPAIGN, QUOTE, Source, claude, plan
+from tools import website
+from tools.hiring_systems import hiring_system, seen_in
+from tools.leads import Apollo, CsvFile, Lead, LeadPage, LeadSourceError, Prospeo, clean_domain
+from tools.website import Page
 
 # --- the whole run ---
 
-def test_run_finds_researches_and_drafts(db, sites):
+def test_run_finds_researches_and_starts(db, sites):
     summary = daily_run.run(db, LLM(db, claude()), Source(["a.com", "b.com"]), CAMPAIGN)
-    assert "2 found, 2 researched, 2 drafted" in summary
-    draft = db.execute("SELECT * FROM drafts").fetchone()
-    assert "GoHire" in draft["body"] and "won't email you again" in draft["body"]
+    assert "2 found, 2 researched, 2 started" in summary
     evidence = json.loads(db.execute("SELECT research FROM companies WHERE domain='a.com'").fetchone()[0])["evidence"]
     assert [e["claim"] for e in evidence] == ["Real"]
-    assert spent_today(db) == pytest.approx(4 * (1000 * 4 + 500 * 20) / 1e6)
+    # Per company: one research call, then two requests to investigate.
+    assert spent_today(db) == pytest.approx(6 * (1000 * 4 + 500 * 20) / 1e6)
 
 
 def test_running_twice_repeats_nothing_and_keeps_daily_limit(db, sites):
@@ -92,12 +38,12 @@ def test_running_twice_repeats_nothing_and_keeps_daily_limit(db, sites):
     for _ in range(2):
         daily_run.run(db, LLM(db, claude()), Source(domains), CAMPAIGN)
     assert db.execute("SELECT COUNT(*) FROM companies").fetchone()[0] == 12
-    assert db.execute("SELECT COUNT(*) FROM drafts").fetchone()[0] == 5
+    assert db.execute("SELECT COUNT(*) FROM sequences").fetchone()[0] == 5
 
 
-def test_low_scores_are_not_drafted(db, sites):
+def test_low_scores_are_not_contacted(db, sites):
     daily_run.run(db, LLM(db, claude(score=40)), Source(["a.com"]), CAMPAIGN)
-    assert db.execute("SELECT COUNT(*) FROM drafts").fetchone()[0] == 0
+    assert db.execute("SELECT COUNT(*) FROM sequences").fetchone()[0] == 0
 
 
 def test_search_continues_from_the_next_page(db, sites):
@@ -105,6 +51,37 @@ def test_search_continues_from_the_next_page(db, sites):
     daily_run.run(db, LLM(db, claude()), source, CAMPAIGN)
     daily_run.run(db, LLM(db, claude()), source, CAMPAIGN)
     assert source.asked == [1, 2]
+
+
+def test_sectors_share_the_day_and_finished_ones_rest(db):
+    business, campaign = config.load_campaign(CAMPAIGN)
+    campaign = campaign.model_copy(update={"search": plan("big", "small"), "research_per_day": 4})
+    asked = []
+
+    class BySector:
+        def fetch(self, search, page):
+            sector = search.industries[0]
+            asked.append((sector, page))
+            count = 25 if sector == "big" else 3
+            return LeadPage([Lead(sector, f"{sector}{page}-{i}.com") for i in range(count)], sector == "big")
+
+    find_companies(db, BySector(), CAMPAIGN, business, campaign)
+    assert asked == [("big", 1), ("small", 1)]
+    researched = research.research_companies(db, LLM(db, claude()), CAMPAIGN, business, campaign, 4,
+                                             lambda domain: [Page(f"https://{domain}/", "Jobs")])
+    assert researched == 4
+    done = [r[0] for r in db.execute("SELECT sector FROM companies WHERE status = 'researched'")]
+    assert sorted(done) == ["big", "big", "small", "small"]
+
+    find_companies(db, BySector(), CAMPAIGN, business, campaign)  # 'small' is short but resting
+    assert ("small", 2) not in asked and asked.count(("small", 1)) == 1
+
+
+def test_every_campaign_file_is_valid():
+    for path in config.CAMPAIGNS_DIR.glob("*/*.yaml"):
+        if path.stem not in config.NOT_CAMPAIGNS:
+            _, campaign = config.load_campaign(f"{path.parent.name}/{path.stem}")
+            assert campaign.search.by_sector()
 
 
 def test_customers_and_opt_outs_are_skipped(db, sites):
@@ -154,6 +131,7 @@ def test_unusable_answers_are_still_costed(db):
 def test_real_claude_request_is_accepted_by_the_sdk(db):
     """Builds the actual HTTP request, to catch settings this model rejects."""
     import httpx2
+    from pydantic_ai import models
     from pydantic_ai.models.anthropic import AnthropicModel
     from pydantic_ai.providers.anthropic import AnthropicProvider
     seen = {}
@@ -166,7 +144,8 @@ def test_real_claude_request_is_accepted_by_the_sdk(db):
             "stop_sequence": None, "content": [{"type": "text", "text": text}],
             "usage": {"input_tokens": 10, "output_tokens": 5}})
     provider = AnthropicProvider(api_key="test", http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(respond)))
-    result = LLM(db, AnthropicModel(config.MODEL, provider=provider)).ask("t", research.Research, "i", "p")
+    with models.override_allow_model_requests(True):  # goes to the fake client above
+        result = LLM(db, AnthropicModel(config.MODEL, provider=provider)).ask("t", research.Research, "i", "p")
     assert result.score == 7
     assert seen["model"] == "claude-opus-5-6"
     assert seen["output_config"]["effort"] == "medium"
@@ -175,63 +154,6 @@ def test_real_claude_request_is_accepted_by_the_sdk(db):
 
 
 # --- Telegram ---
-
-@pytest.fixture
-def drafted(db, sites):
-    daily_run.run(db, LLM(db, claude()), Source(["a.com"]), CAMPAIGN)
-    return db
-
-
-def deliver(db):
-    telegram = FakeTelegram()
-    daily_run.deliver(db, telegram)  # becomes message 1
-    return telegram
-
-
-def status(db):
-    return db.execute("SELECT status FROM drafts WHERE id = 1").fetchone()[0]
-
-
-def test_drafts_are_delivered_once(drafted):
-    telegram = FakeTelegram()
-    daily_run.deliver(drafted, telegram)
-    daily_run.deliver(drafted, telegram)
-    assert len(telegram.calls) == 1
-    assert "Subject: Hiring in Leeds" in telegram.calls[0][1]["text"]
-
-
-@pytest.mark.parametrize("action, expected", [("approve", "approved"), ("reject", "rejected")])
-def test_decisions_are_saved_once(drafted, action, expected):
-    telegram = deliver(drafted)
-    handle(drafted, telegram, press(action))
-    handle(drafted, telegram, press("reject"))
-    assert status(drafted) == expected
-    assert drafted.execute("SELECT COUNT(*) FROM decisions").fetchone()[0] == 1
-
-
-def test_strangers_are_ignored(drafted):
-    telegram = FakeTelegram()
-    handle(drafted, telegram, press("approve", user=666))
-    handle(drafted, telegram, reply("hello", 1, user=666))
-    assert status(drafted) == "pending" and telegram.calls == []
-
-
-def test_edit_keeps_the_original(drafted):
-    telegram = deliver(drafted)
-    handle(drafted, telegram, press("edit"))  # its prompt is message 2
-    handle(drafted, telegram, reply("Subject: New one\n\nNew body", to=2))
-    draft = drafted.execute("SELECT * FROM drafts").fetchone()
-    assert (draft["subject"], draft["body"], draft["status"]) == ("New one", "New body", "pending")
-    assert draft["original_subject"] == "Hiring in Leeds"
-    handle(drafted, telegram, press("approve"))  # the old message must no longer work
-    assert status(drafted) == "pending"
-
-
-def test_long_background_never_cuts_the_email(drafted):
-    drafted.execute("UPDATE companies SET research = json_set(research, '$.summary', ?)", ("x" * 9000,))
-    text = daily_run.format_draft(drafted, 1)
-    assert len(text) <= 4096 and text.endswith("won't email you again.")
-
 
 def test_telegram_errors_never_show_the_token():
     def fail(request):
@@ -246,7 +168,7 @@ def test_telegram_errors_never_show_the_token():
 # --- lead sources ---
 
 def search():
-    return config.load_campaign(CAMPAIGN)[1].search
+    return config.Search(countries=["United Kingdom"], headcount_ranges=["51-100"], min_open_jobs=5)
 
 
 def client(status, data, seen):
@@ -271,6 +193,14 @@ def test_prospeo_errors():
     assert empty.leads == []
     with pytest.raises(LeadSourceError, match="INSUFFICIENT_CREDITS"):
         Prospeo("k", client(400, {"error": True, "error_code": "INSUFFICIENT_CREDITS"}, [])).fetch(search(), 1)
+
+
+def test_rate_limit_is_retried(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    answers = [httpx.Response(429, json={"error": True}),
+               httpx.Response(200, json={"error": False, "results": [], "pagination": {"total_page": 1}})]
+    http = httpx.Client(transport=httpx.MockTransport(lambda request: answers.pop(0)))
+    assert Prospeo("k", http).fetch(search(), 1) == LeadPage([], False)
 
 
 def test_apollo():
@@ -320,11 +250,138 @@ def test_website_reads_useful_pages(monkeypatch):
     assert "x()" not in result[0].text
 
 
-def test_website_never_follows_redirects_off_site(monkeypatch):
-    client = site({"https://a.com/": "->http://127.0.0.1/admin", "http://127.0.0.1/admin": "secret"}, monkeypatch)
+def test_website_follows_a_move_to_a_new_domain_once(monkeypatch):
+    pages = {"https://a.com/": "->https://www.new.com/", "https://www.new.com/": 'Hi <a href="/careers">Jobs</a>',
+             "https://www.new.com/careers": "Roles", "https://b.com/": "->https://a.com/"}
+    client = site(pages, monkeypatch)
+    assert [p.url for p in website.read_company_site("a.com", client)] == ["https://www.new.com/",
+                                                                          "https://www.new.com/careers"]
+    assert website.read_company_site("b.com", client) == []
+
+
+def test_website_never_follows_a_move_to_a_private_address(monkeypatch):
+    client = site({"https://a.com/": "->http://127.0.0.1/", "http://127.0.0.1/": "secret"}, monkeypatch)
+    monkeypatch.setattr(website, "is_public_host", lambda host: host != "127.0.0.1")
     assert website.read_company_site("a.com", client) == []
+
+
+def test_careers_pages_are_found_when_the_homepage_does_not_link_to_them(monkeypatch):
+    sub = {"https://a.com/": 'Hi <a href="https://careers.a.com/">x</a>', "https://careers.a.com/": "Roles"}
+    guess = {"https://b.com/uk/": "Hi", "https://b.com/": "->https://b.com/uk/", "https://b.com/uk/careers": "Roles"}
+    policy = {"https://c.com/": 'Hi <a href="/recruitment-privacy-policy">x</a>',
+              "https://c.com/recruitment-privacy-policy": "Legal"}
+    read = lambda domain, pages: [p.url for p in website.read_company_site(domain, site(pages, monkeypatch))]
+    assert read("a.com", sub) == ["https://a.com/", "https://careers.a.com/"]
+    assert read("b.com", guess) == ["https://b.com/uk/", "https://b.com/uk/careers"]
+    assert read("c.com", policy) == ["https://c.com/"]
+
+
+def test_the_first_look_goes_as_far_as_one_job(monkeypatch):
+    pages = {"https://a.com/": 'Hi <a href="/careers">Jobs</a>',
+             "https://a.com/careers": 'Us <a href="/careers/privacy-policy">x</a><a href="/careers/our-vacancies">x</a>',
+             "https://a.com/careers/our-vacancies": 'List <a href="/careers/our-vacancies/cook">x</a>',
+             "https://a.com/careers/our-vacancies/cook": 'Cook <a href="https://a.careers.hibob.com/1">Apply</a>'}
+    read = website.read_company_site("a.com", site(pages, monkeypatch))
+    assert len(read) == 4 and "Uses HiBob" in hiring_system(read)
+
+
+def test_a_hiring_system_seen_later_is_noticed():
+    harri = Page("https://harri.com/a-leeds", "Waiter")
+    news = Page("https://news.com/a", "Story", ["https://harri.com/other"])
+    own = Page("https://a.com/people", "Us", ["https://harri.com/a"])
+    assert seen_in([news], "a.com") == ""
+    assert seen_in([news, harri], "a.com") == "Uses Harri (found on https://harri.com/a-leeds)"
+    assert seen_in([own], "a.com") == "Uses Harri (found on https://a.com/people)"
+
+
+def test_other_pages_never_leave_the_site(monkeypatch):
+    pages = {"https://a.com/": 'Hi <a href="/careers">Jobs</a>', "https://a.com/careers": "->https://other.com/",
+             "https://other.com/": "Not theirs"}
+    assert len(website.read_company_site("a.com", site(pages, monkeypatch))) == 1
+
+
+def test_malformed_redirect_is_skipped(monkeypatch):
+    assert website.read_company_site("a.com", site({"https://a.com/": "->http://[bad/"}, monkeypatch)) == []
 
 
 def test_private_addresses_are_refused():
     assert not website.is_public_host("localhost")
     assert not website.is_public_host("192.168.1.1")
+
+
+def test_secrets_come_from_env_file_then_keychain(tmp_path, monkeypatch):
+    from core import secrets
+
+    env = tmp_path / ".env"
+    env.write_text("# comment\nANTHROPIC_API_KEY = 'abc=1'\nPROSPEO_API_KEY=\n")
+    monkeypatch.setattr(secrets, "ENV_FILE", env)
+    monkeypatch.setattr(secrets, "_from_keychain", {"prospeo_api_key": "kc"}.get)
+
+    assert secrets.get_secret("anthropic_api_key") == "abc=1"
+    assert secrets.get_secret("prospeo_api_key") == "kc"
+    with pytest.raises(secrets.MissingSecret):
+        secrets.get_secret("telegram_bot_token")
+
+
+@pytest.mark.parametrize("path, links, expected", [
+    ("/careers", ["https://harri.com/parogon"], "Uses Harri"),
+    ("/", ["https://careers.a.com/"], "Uses Teamtailor"),
+    ("/careers", ["https://notharri.com/", "mailto:Jobs@a.com?subject=CV"], "jobs@a.com"),
+    ("/", ["https://x.com/a"], "Unknown"),
+])
+def test_hiring_system(path, links, expected):
+    page = Page(f"https://a.com{path}", "text", links)
+    assert expected in hiring_system([page], lambda host: ["ext.teamtailor.com"])
+
+
+def test_hiring_system_behind_a_branded_careers_site():
+    home = Page("https://a.com/", "text", ["https://jobs.a-careers.com/"])
+    behind = [Page("https://jobs.a-careers.com/", "text", ["https://cdn.harri.com/x.js"])]
+    assert "Uses Harri" in hiring_system([home], lambda host: [], lambda host: behind)
+
+
+def test_intel_reaches_the_approver(db, monkeypatch):
+    monkeypatch.setattr(research.research_companies, "__defaults__", (
+        lambda domain: [Page(f"https://{domain}/careers", "Jobs", ["https://harri.com/a"])],))
+    llm = LLM(db, claude())
+    daily_run.run(db, llm, Source(["a.com"]), CAMPAIGN)
+    business, campaign = config.load_campaign(CAMPAIGN)
+    plan_due(db, llm, CAMPAIGN, business, campaign, print)
+    write_due(db, llm, CAMPAIGN, business, campaign)
+    text = cards.card(cards.load(db, 1), campaign)
+    assert "Hiring system: Uses Harri" in text and "Angle: open roles" in text
+
+
+def test_processes_can_open_an_older_database_at_the_same_moment(tmp_path):
+    for attempt in range(5):
+        path = tmp_path / f"{attempt}.sqlite"
+        connect(path).execute("ALTER TABLE messages DROP COLUMN agrees_time")
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(lambda _: connect(path).close(), range(8)))
+
+
+@pytest.mark.parametrize("best, never, read, left", [
+    ((3, 99, 3, 1), (2,), ["c.com", "a.com"], ["d.com"]), ((), (1,), ["b.com", "c.com"], ["d.com"])])
+def test_the_most_promising_are_read_first_and_hopeless_ones_dropped(db, best, never, read, left):
+    for name in "abcd":
+        db.execute("INSERT INTO companies (domain, name, campaign, source) VALUES (?, ?, ?, 'x')", (f"{name}.com", name, CAMPAIGN))
+    seen = []
+
+    def site(domain):
+        seen.append(domain)
+        return [Page(f"https://{domain}/", "Jobs")]
+    business, campaign = config.load_campaign(CAMPAIGN)
+    research.research_companies(db, LLM(db, claude(best=best, never=never)), CAMPAIGN, business, campaign, 2, site)
+    assert sorted(seen) == sorted(read)
+    assert [row[0] for row in db.execute("SELECT domain FROM companies WHERE status = 'new'")] == left
+
+
+@pytest.mark.parametrize("system, strict, later, started", [
+    ("teamtailor.com", True, False, 0), ("teamtailor.com", False, False, 1), ("gohire.io", False, False, 0), ("teamtailor.com", True, True, 0)])
+def test_companies_with_a_hiring_system_are_skipped_if_the_campaign_says_so(db, settings, monkeypatch, system, strict, later, started):
+    settings.update(skip_if_hiring_system=strict, intel=["hiring_system"])
+    link = [f"https://{system}/a"]
+    monkeypatch.setattr(research.research_companies, "__defaults__",
+                        (lambda domain: [Page(f"https://{domain}/careers", "Jobs", [] if later else link)],))
+    monkeypatch.setattr(investigate.investigate, "__defaults__", (lambda url: Page(url, f"Jobs. {QUOTE}, please.", link),))
+    assert f"{started} started" in daily_run.run(db, LLM(db, claude()), Source(["a.com"]), CAMPAIGN)

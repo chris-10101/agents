@@ -1,0 +1,84 @@
+# Drafted on 31 December 2026 from what GoHire's website says. Chris to check before it goes live.
+name: GoHire hiring now
+mode: test   # test: everything comes to Chris. live: emails go to the lead.
+audience: >
+  Independent UK companies of roughly 20 to 200 people with several jobs open right now, and
+  no proper system for handling applicants. For example builders, accountants, law firms,
+  architects and charities. Franchises and multi-site restaurants, gyms, nurseries and care
+  companies belong to another campaign.
+offer: >
+  One place to post jobs, track every applicant from applied to hired, and get new starters
+  set up, without spreadsheets or a shared inbox.
+call_to_action: A short call to see how it would work for the jobs they have open.
+win: demo booked
+
+voice: >
+  Chris from GoHire. Knows what it's like when hiring lands on top of someone's real job. Plain,
+  specific and useful, with no sales talk. Short sentences. Respects the reader's time.
+angles:   # the agent picks one per company, and results compare them
+  open_roles: The jobs open now, and what handling them all at once means for whoever is doing it.
+  how_people_apply: What applying is like, based only on what their own pages say.
+  hard_to_fill: A job that has been open or readvertised for a long time, only if the dates show it.
+  growing: A new contract, office or team that explains why they are hiring.
+
+research_questions:
+  - Which jobs are open now, and how long have they been advertised?
+  - How exactly does someone apply, step by step, according to their own pages?
+  - Why are they hiring? Look for a new contract, office, funding or team.
+  - Who handles applications?
+
+plan_advice: >
+  Timing matters most here: the reason to write is the jobs open today, so start with an email
+  rather than waiting for a LinkedIn invite. Lead with the jobs. Later messages should each use a
+  different finding or offer. About ten days is right for someone who never answers, ending with a
+  very short note that makes it easy to say no. If the jobs have closed, don't pretend they haven't.
+
+limits:
+  channels: [email, linkedin_invite, linkedin_message, phone]
+  max_messages: 5
+  max_after_reply: 4
+  min_days_between: 2
+  max_wait_days: 180
+  phone_min_score: 85
+
+contact_roles:
+  - Head of People or HR
+  - HR Manager
+  - Operations Director
+  - Office or Practice Manager
+  - Managing Director
+
+scoring_rules:
+  - "Up to 35: jobs open now. 35 for five or more, 25 for three or four, 12 for one or two, 5 if unknown, 0 if they clearly have none."
+  - "Up to 30: how they hire today, from the hiring_system intel and their careers page. 30 if people apply by email or a basic form, 15 if unknown, 8 if there is a separate careers site we could not identify, 3 if they already use a hiring system."
+  - "Up to 20: roughly 20 to 200 employees."
+  - "Up to 15: independent, and likely to choose its own software."
+  - "Score 0 if they already use GoHire, as they are a customer."
+  - "Score below 40 if it is owned by a large group, since the parent is likely to choose the software."
+  - "Score below 40 if it runs three or more restaurants, gyms, nurseries, care services or garages, as another campaign covers those."
+  - "Score below 30 if it is a recruitment agency, a hiring software company, a public body or not in the UK."
+
+intel: [hiring_system]
+skip_if_hiring_system: true
+
+lead_source: prospeo
+
+search:
+  countries: [United Kingdom]
+  headcount_ranges: ["21-50", "51-100"]   # Prospeo lists the biggest first, so 101-200 would crowd out the rest
+  # min_open_jobs: 3   # needs Prospeo Starter or above. Turn this on then: it is the whole point of this campaign
+  sectors:
+    construction:
+      industries: [Construction]
+    accountants:
+      industries: [Accounting]
+    law_firms:
+      industries: [Law Practice]
+    architects:
+      industries: [Architecture and Planning]
+    charities:
+      industries: [Non-profit Organizations]
+
+min_score: 65
+research_per_day: 5
+drafts_per_day: 2

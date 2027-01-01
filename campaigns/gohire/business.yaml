@@ -16,20 +16,26 @@ facts:
   - New starters get the same onboarding process at every location.
   - Unlimited users on every plan, so every site manager can be invited.
   - Rated 4.8 out of 5 on G2.
+  - There is a free trial, with no credit card needed.
 
 do_not_claim:
   - Any price for a multi-site or franchise setup. This needs a conversation.
   - That separate workspaces, careers pages or central reporting come as standard on every plan.
   - Time saved, cost saved or any other measured result.
   - That a named company is a customer.
+  - Any job title or role for the sender, such as founder.
 
-tone: Friendly, clear and direct. Confident without hype. One person writing to another.
-
+sender_name: Chris from GoHire
 signature: |
   Chris
   GoHire
 
 opt_out_line: If this isn't relevant, just reply to say so and I won't email you again.
+
+# Reads GOHIRE_EMAIL_ADDRESS and GOHIRE_EMAIL_PASSWORD from .env. Use a separate sending domain,
+# never gohire.io, so cold email can't affect GoHire's normal email.
+mailbox: gohire
+daily_email_limit: 10   # live emails a day, across every GoHire campaign
 
 # Companies shown as customers on gohire.io. Add the full customer list here.
 exclude_companies:

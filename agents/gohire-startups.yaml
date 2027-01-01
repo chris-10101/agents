@@ -1,0 +1,8 @@
+name: GoHire startups
+job: sales
+campaign: gohire/startups
+days: [mon, tue, wed, thu, fri]
+at: "08:00"
+daily_budget_usd: 1.50
+tools: [read_page, company_register, web_search]   # what Claude may call itself, from tools/for_claude.py
+enabled: false   # /pause and /resume in Telegram override this

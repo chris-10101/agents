@@ -1,124 +1,123 @@
-"""The morning run: find, research, draft, then send drafts to Telegram for approval.
+"""The morning run: find, research and look into companies, then start conversations.
 
-    python -m sales.daily_run                      # normal run, once a day
-    python -m sales.daily_run --force              # run again today
-    python -m sales.daily_run --dry-run            # print drafts; separate database, no Telegram
-    python -m sales.daily_run --source csv         # use data/leads.csv instead
+    python -m core.run gohire-franchise            # a real run
+    python -m sales.daily_run                      # try it: prints messages, separate database, no Telegram
+    python -m sales.daily_run --source csv         # the same, with data/leads.csv
 
-No emails are sent. --dry-run still uses Claude and lead credits.
+Nothing is sent without approval. Trying it still uses Claude and lead credits.
 """
 
 import argparse
-import fcntl
+import json
 import logging
 import sqlite3
-import sys
+from datetime import date, timedelta
 
 from core import config
+from core.config import Business, Campaign
 from core.db import connect, spent_today
 from core.llm import LLM, ClaudeUnavailable, SpendCapReached
-from core.telegram import Telegram, TelegramError
-from integrations.leads import LeadSource, LeadSourceError, get_source
-from sales.draft import buttons, format_draft, write_drafts
+from sales import cards
+from sales import sequence as rules
+from sales.contacts import find_contact
 from sales.find import find_companies, waiting
+from sales.intel import ruled_out
+from sales.investigate import FINDINGS_LAST_DAYS, investigate
+from sales.make import make_due
+from sales.planner import plan_due
 from sales.research import research_companies
+from sales.write import write_due
+from tools.leads import LeadSource, LeadSourceError, get_source
+from tools.people import ProspeoPeople
 
 log = logging.getLogger("sales.daily_run")
 
 
-def run(db: sqlite3.Connection, llm: LLM, source: LeadSource, campaign_id: str) -> str:
-    """Find, research and draft. Returns a summary, including anything that stopped it early."""
+def run(db: sqlite3.Connection, llm: LLM, source: LeadSource, campaign_id: str,
+        people: ProspeoPeople | None = None) -> str:
+    """Find, research and start conversations. Returns a summary, including anything that stopped it early."""
     business, campaign = config.load_campaign(campaign_id)
     notes = []
-    found = researched = drafted = 0
+    researched = started = 0
+    before = _company_count(db)
     try:
-        found = find_companies(db, source, campaign_id, business, campaign)
+        find_companies(db, source, campaign_id, business, campaign)
     except LeadSourceError as error:
         notes.append(str(error))  # companies already waiting can still be researched
+    found = _company_count(db) - before  # counted here so a failed search doesn't hide earlier ones
     try:
         researched = research_companies(db, llm, campaign_id, business, campaign,
                                         campaign.research_per_day)
     except (SpendCapReached, ClaudeUnavailable) as error:
         notes.append(str(error))
     try:
-        # Still worth trying after a research stop: a draft may fit in what's left of the budget.
-        drafted = write_drafts(db, llm, campaign_id, business, campaign)
-    except (SpendCapReached, ClaudeUnavailable) as error:
+        # Still worth trying after a research stop: some may fit in what's left of the budget.
+        started = start_conversations(db, llm, campaign_id, business, campaign, people)
+    except (SpendCapReached, ClaudeUnavailable, LeadSourceError) as error:
         if str(error) not in notes:
             notes.append(str(error))
-    summary = (f"{campaign.name}: {found} found, {researched} researched, {drafted} drafted. "
+    if campaign.mode == "live" and not started and (unreachable := db.execute(
+        "SELECT COUNT(*) FROM companies WHERE campaign = ? AND status = 'researched' AND score >= ? AND NOT EXISTS"
+        " (SELECT 1 FROM contacts p WHERE p.company_id = companies.id AND p.email IS NOT NULL)",
+        (campaign_id, campaign.min_score)).fetchone()[0]):
+        notes.append(f"{unreachable} good companies have nobody we could find with a verified email.")
+    summary = (f"{campaign.name}: {found} found, {researched} researched, {started} started. "
                f"{waiting(db, campaign_id)} waiting. ${spent_today(db):.2f} spent today.")
     return "\n".join([summary, *(f"⚠️ {note}" for note in notes)])
 
 
-def deliver(db: sqlite3.Connection, telegram: Telegram) -> None:
-    """Send every pending draft that hasn't reached Telegram, including from earlier runs."""
-    for row in db.execute(
-        "SELECT id FROM drafts WHERE status = 'pending' AND telegram_message_id IS NULL ORDER BY id"
+def start_conversations(db: sqlite3.Connection, llm: LLM, campaign_id: str, business: Business,
+                        campaign: Campaign, people: ProspeoPeople | None = None) -> int:
+    """Look into the best companies and start on those worth contacting, up to the daily limit."""
+    today = db.execute(
+        "SELECT COUNT(*) FROM sequences s JOIN companies c ON c.id = s.company_id WHERE s.campaign = ?"
+        " AND c.source != 'pretend' AND date(s.created_at, 'localtime') = date('now', 'localtime')", (campaign_id,)
+    ).fetchone()[0]
+    room = max(0, campaign.drafts_per_day - today)
+    started = 0
+    for company in db.execute(
+        "SELECT * FROM companies WHERE campaign = ? AND status = 'researched' AND score >= ?"
+        " AND domain NOT IN (SELECT value FROM opt_outs)"
+        " AND (? = 'test' OR COALESCE(json_extract(research, '$.no_contact_on'), '') < date('now', '-90 days'))"
+        " ORDER BY score DESC, id LIMIT ?", (campaign_id, campaign.min_score, campaign.mode, room * 2)
     ).fetchall():
-        message_id = telegram.send(format_draft(db, row["id"]), buttons(row["id"]))
-        db.execute("UPDATE drafts SET telegram_message_id = ? WHERE id = ?", (message_id, row["id"]))
+        if started >= room:
+            break
+        if reason := ruled_out(campaign, json.loads(company["research"]).get("intel") or {}):
+            log.info("%s: skipped. %s", company["domain"], reason)
+            db.execute("UPDATE companies SET status = 'failed' WHERE id = ?", (company["id"],))
+            continue
+        # The contact comes first: it costs less than looking into a company we can't reach.
+        if campaign.mode == "live" and not (people and find_contact(db, llm, people, company, campaign)):
+            continue
+        findings = json.loads(company["research"]).get("findings") or []
+        fresh = (date.today() - timedelta(days=FINDINGS_LAST_DAYS)).isoformat()
+        if not (findings and findings[0]["checked"] >= fresh) and not investigate(db, llm, company, business, campaign):
+            continue
+        started += rules.start(db, company, campaign.mode) is not None
+    return started
 
 
-def already_ran_today(db: sqlite3.Connection, campaign_id: str) -> bool:
-    return db.execute(
-        "SELECT 1 FROM runs WHERE campaign = ? AND status = 'finished'"
-        " AND date(started_at, 'localtime') = date('now', 'localtime')", (campaign_id,)
-    ).fetchone() is not None
+def _company_count(db: sqlite3.Connection) -> int:
+    return db.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Find leads and draft emails for approval.")
-    parser.add_argument("--campaign", default="gohire/franchise")
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Try the morning run. Prints the messages and uses a separate database.")
+    parser.add_argument("--campaign", default="gohire/franchise", choices=config.campaign_ids())
     parser.add_argument("--source", choices=["prospeo", "apollo", "csv"])
-    parser.add_argument("--force", action="store_true", help="run even if it already ran today")
-    parser.add_argument("--dry-run", action="store_true", help="print drafts, don't use Telegram")
     args = parser.parse_args()
     config.setup_logging()
-    config.DATA_DIR.mkdir(exist_ok=True)
-
-    with open(config.DATA_DIR / "daily_run.lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            log.info("Another run is in progress")
-            return 0
-
-        db = connect(config.DRY_RUN_DB_PATH if args.dry_run else config.DB_PATH)
-        if not (args.force or args.dry_run) and already_ran_today(db, args.campaign):
-            log.info("Already ran today; use --force to run again")
-            return 0
-
-        telegram = None if args.dry_run else Telegram.from_keychain()
-        run_id = db.execute("INSERT INTO runs (campaign) VALUES (?)", (args.campaign,)).lastrowid
-        try:
-            _, campaign = config.load_campaign(args.campaign)
-            source = get_source(args.source or campaign.lead_source)
-            summary = run(db, LLM(db), source, args.campaign)
-            log.info(summary)
-            if telegram:
-                deliver(db, telegram)
-                telegram.send(summary)
-            else:
-                for row in db.execute("SELECT id FROM drafts ORDER BY id").fetchall():
-                    print(f"\n{'=' * 60}\n{format_draft(db, row['id'])}")
-        except Exception as error:
-            log.exception("Run failed")
-            _finish(db, run_id, "failed", str(error))
-            if telegram:
-                try:
-                    telegram.send(f"⚠️ {args.campaign} run failed: {error}")
-                except TelegramError:
-                    log.exception("Could not report the failure")
-            return 1
-        _finish(db, run_id, "finished", summary)
-        return 0
-
-
-def _finish(db: sqlite3.Connection, run_id: int, status: str, summary: str) -> None:
-    db.execute("UPDATE runs SET status = ?, summary = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?",
-               (status, summary, run_id))
+    db = connect(config.DRY_RUN_DB_PATH)
+    llm = LLM(db)
+    business, campaign = config.load_campaign(args.campaign)
+    log.info(run(db, llm, get_source(args.source or campaign.lead_source), args.campaign))
+    make_due(db, llm, args.campaign, business, campaign, print)
+    plan_due(db, llm, args.campaign, business, campaign, print)
+    write_due(db, llm, args.campaign, business, campaign)
+    for row in db.execute("SELECT id FROM messages ORDER BY id").fetchall():
+        print(f"\n{'=' * 60}\n{cards.card(cards.load(db, row['id']), campaign)}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

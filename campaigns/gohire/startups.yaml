@@ -1,0 +1,73 @@
+# Drafted on 31 December 2026 from what GoHire's website says. Chris to check before it goes live.
+name: GoHire startups
+mode: test   # test: everything comes to Chris. live: emails go to the lead.
+audience: >
+  Independent UK technology startups of roughly 10 to 50 people that are growing and hiring, where a
+  founder or an operations person does the hiring and there is no proper system for it yet.
+offer: >
+  A first proper hiring system: post jobs in one click, track everyone from applied to hired, and
+  bring the whole team in, with unlimited users.
+call_to_action: Try it on one open job, or a short call.
+win: demo booked or trial started
+
+voice: >
+  Chris from GoHire. Talks to a busy founder as an equal. Very short, direct and specific. No jargon,
+  no hype and nothing that sounds like a sales template.
+angles:   # the agent picks one per company, and results compare them
+  first_hires: A first hire in a new area, such as sales or design, where they have no process yet.
+  just_raised: Recent funding meant for growing the team, only if a source says so.
+  open_roles: The jobs open now, compared with the size of the team.
+  how_people_apply: What applying is like, based only on what their own pages say.
+
+research_questions:
+  - Which jobs are open now, and are any the first of their kind there?
+  - How exactly does someone apply, step by step, according to their own pages?
+  - Have they raised money or announced growth in the last six months?
+  - Is there anyone in a people or talent role yet?
+
+plan_advice: >
+  Start with a very short email, under 70 words. Founders often prefer to try something than to talk,
+  so the free trial suits them once they show interest. Three or four messages over ten days is
+  plenty, ending with a very short note that makes it easy to say no. Never call. LinkedIn messages
+  never pitch.
+
+limits:
+  channels: [email, linkedin_invite, linkedin_message]
+  max_messages: 4
+  max_after_reply: 4
+  min_days_between: 2
+  max_wait_days: 180
+
+contact_roles:
+  - Chief Operating Officer or Head of Operations
+  - Founder or Chief Executive
+  - Head of People or Talent
+  - Chief of Staff
+
+scoring_rules:
+  - "Up to 30: hiring now. 30 for three or more jobs, 18 for one or two, 6 if unknown, 0 if they clearly have none."
+  - "Up to 30: how they hire today, from the hiring_system intel and their careers page. 30 if people apply by email or a basic form, 15 if unknown, 8 if there is a separate careers site we could not identify, 3 if they already use a hiring system."
+  - "Up to 20: roughly 10 to 50 people and makes its own product. Low for agencies and consultancies."
+  - "Up to 20: signs of growth in the last six months, such as funding or a new office. 10 if unknown, as their website rarely says."
+  - "Score 0 if they already use GoHire, as they are a customer."
+  - "Score below 40 if it is owned by a large group."
+  - "Score below 30 if it is a recruitment agency, a hiring software company or not in the UK."
+
+intel: [hiring_system]
+skip_if_hiring_system: true
+
+lead_source: prospeo
+
+search:
+  countries: [United Kingdom]
+  headcount_ranges: ["11-20", "21-50"]
+  # min_open_jobs: 2   # needs Prospeo Starter or above
+  sectors:
+    software:
+      industries: [Software Development]
+    internet:
+      industries: ["Technology, Information and Internet"]
+
+min_score: 60
+research_per_day: 5
+drafts_per_day: 2

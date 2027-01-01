@@ -6,6 +6,7 @@ there are more pages.
 
 import csv
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -15,7 +16,10 @@ import httpx
 
 from core import config
 from core.config import LeadSourceName, Search
-from core.keychain import get_secret
+from core.secrets import get_secret
+
+
+RATE_LIMIT_WAITS = (2, 5, 15)  # seconds; Prospeo's free plan allows about one search a second
 
 
 class LeadSourceError(RuntimeError):
@@ -160,6 +164,11 @@ class CsvFile:
 def _post_json(client: httpx.Client, source: str, url: str, **kwargs) -> dict:
     try:
         response = client.post(url, **kwargs)
+        for wait in RATE_LIMIT_WAITS:
+            if response.status_code != 429:
+                break
+            time.sleep(wait)
+            response = client.post(url, **kwargs)
     except httpx.HTTPError as error:
         raise LeadSourceError(f"{source} request failed: {type(error).__name__}") from error
     try:

@@ -1,11 +1,51 @@
 name: GoHire franchise and multi-site
+mode: test   # test: everything comes to Chris. live: emails go to the lead.
 audience: >
-  UK franchise groups and multi-site operators that hire regularly for several
-  locations, such as restaurants, gyms, nurseries, care and cleaning companies.
+  Smaller, independent UK franchise groups and multi-site operators, with roughly 3 to
+  20 sites and 20 to 200 employees, that hire regularly for several locations. For
+  example restaurants, gyms, nurseries, care and cleaning companies. Not national chains.
 offer: >
   One place to run hiring across every site, where head office sees everything and
   each site manager handles their own location.
-call_to_action: Ask whether they would like a short demo set up around their sites.
+call_to_action: A short call to see how it would work across their sites.
+win: demo booked
+
+voice: >
+  Chris from GoHire. Knows hiring in busy multi-site businesses well. Plain, specific and
+  useful, with no sales talk. Short sentences. Respects the reader's time.
+angles:   # the agent picks one per company, and results compare them
+  how_people_apply: What applying is like, based only on what their own pages say.
+  open_roles: The jobs open now, where they are and what that means for the managers there.
+  new_opening: A new site is coming, so a whole team has to be found by a date.
+  many_sites: Several sites hiring for the same roles at once.
+
+# What the agent looks into before contacting a company.
+research_questions:
+  - Which jobs are open now, at which sites, and how long have they been advertised?
+  - How exactly does someone apply, step by step, according to their own pages?
+  - Is a new site opening, or has one opened in the last six months?
+  - Who handles applications, the site or head office?
+  - What has been in the news about them in the last six months?
+
+# What it can offer, and every link it may use, is in offers.yaml.
+
+# The agent plans each lead for itself. This is advice, not a fixed order.
+plan_advice: >
+  A LinkedIn invite with no pitch, then an email a couple of days later, is a good usual start.
+  Lead with the strongest finding. Later messages should each use a different finding or offer.
+  Two weeks is about right for someone who never answers, ending with a very short note that
+  makes it easy to say no. Save the phone for the best leads. LinkedIn messages never pitch.
+
+# What a plan can never go beyond. Every message still needs approval, and a reply stops the rest.
+# LinkedIn and phone steps are done by hand; the agent writes them.
+limits:
+  channels: [email, linkedin_invite, linkedin_message, phone]
+  max_messages: 6        # to someone who has never answered
+  max_after_reply: 4     # in a row, once they have answered
+  min_days_between: 2
+  max_wait_days: 180
+  phone_min_score: 80
+
 contact_roles:
   - Head of People or HR
   - Operations Director
@@ -13,32 +53,45 @@ contact_roles:
   - Talent or Recruitment Manager
 
 scoring_rules:
-  - "Up to 35: runs several UK locations, or a UK franchise network. Five or more is ideal."
-  - "Up to 35: hiring now, ideally similar roles in more than one location."
-  - "Up to 15: head office supports hiring that happens locally, or franchisees hire for themselves."
-  - "Up to 15: roughly 50 to 5,000 employees, in a sector with frequent hiring."
+  - "Up to 30: runs several UK sites, or a small UK franchise network. 3 to 20 sites is ideal, 21 to 50 is acceptable."
+  - "Up to 15: runs the sites itself in a sector with frequent hiring, such as restaurants, gyms, spas, nurseries, home care, cleaning or garages. Low for suppliers, offices and consultancies."
+  - "Up to 15: roughly 20 to 200 employees."
+  - "Up to 10: hiring now, ideally similar roles in more than one location. This is a bonus. If there is no job information, give 3 and don't treat it as a weakness."
+  - "Up to 25: how they hire today, from the hiring_system intel and their careers page. 25 if people apply by email or a basic form, 12 if unknown, 8 if there is a separate careers site we could not identify, 3 if they already use a hiring system. Our best leads have nothing to replace."
+  - "Up to 5: head office supports hiring that happens locally, or franchisees hire for themselves."
+  - "Score 0 if they already use GoHire, as they are a customer."
+  - "Score below 40 if it is a national chain or has more than 50 sites, counting franchised sites even when head office is small."
+  - "Score below 40 if it is owned by a large group, since the parent is likely to choose the software."
   - "Score below 30 if it is a recruitment agency, a hiring software company, a public body or not in the UK."
+
+# Extra checks for this campaign only.
+intel: [hiring_system]
 
 lead_source: prospeo   # prospeo, apollo or csv (reads data/leads.csv)
 
 search:
   countries: [United Kingdom]
-  # Prospeo's industry names. Apollo ignores these and uses the keywords.
-  industries:
-    - Restaurants
-    - Food and Beverage Services
-    - Hospitality
-    - Wellness and Fitness Services
-    - Child Day Care Services
-    - Home Health Care Services
-    - Individual and Family Services
-    - Janitorial Services
-    - Facilities Services
-    - Vehicle Repair and Maintenance
-  keywords: [franchise, franchisee, multi-site, locations]
-  headcount_ranges: ["51-100", "101-200", "201-500", "501-1000", "1001-2000", "2001-5000"]
-  min_open_jobs: 5
+  headcount_ranges: ["21-50", "51-100", "101-200"]
+  # min_open_jobs: 5   # needs Prospeo Starter or above
+  # Each sector is searched separately and gets an equal share of research_per_day.
+  # Industries are Prospeo's names. Apollo ignores them and uses only the keywords.
+  sectors:
+    restaurants:
+      industries: [Restaurants]
+    gyms_and_spas:
+      industries: [Wellness and Fitness Services]
+      keywords: [gym, gyms, fitness studio, health club, day spa]
+    nurseries:
+      industries: [Child Day Care Services]
+    home_care:
+      industries: [Home Health Care Services, Individual and Family Services, Hospitals and Health Care]
+      keywords: [home care, domiciliary care, care homes]
+    cleaning:
+      industries: [Facilities Services, Janitorial Services]
+      keywords: [commercial cleaning, contract cleaning, cleaning services]
+    garages:
+      industries: [Vehicle Repair and Maintenance]
 
 min_score: 65
 research_per_day: 15
-drafts_per_day: 5
+drafts_per_day: 5   # new companies started each day

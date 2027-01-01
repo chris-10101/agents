@@ -17,7 +17,7 @@ requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["core", "integrations", "sales"]
+packages = ["core", "sales", "tools"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

@@ -2,7 +2,7 @@
 
 import httpx
 
-from core.keychain import get_secret
+from core.secrets import get_secret
 
 MAX_MESSAGE = 4096
 
@@ -15,10 +15,11 @@ class Telegram:
     def __init__(self, token: str, owner_id: int, client: httpx.Client | None = None):
         self._base = f"https://api.telegram.org/bot{token}"
         self.owner_id = owner_id
-        self._client = client or httpx.Client(timeout=70)
+        self._client = client or httpx.Client(
+            timeout=70, transport=httpx.HTTPTransport(local_address="0.0.0.0", retries=1))  # IPv4, as IPv6 kept dropping
 
     @classmethod
-    def from_keychain(cls) -> "Telegram":
+    def from_secrets(cls) -> "Telegram":
         return cls(get_secret("telegram_bot_token"), int(get_secret("telegram_user_id")))
 
     def call(self, method: str, **params):
@@ -40,10 +41,11 @@ class Telegram:
             params["reply_markup"] = reply_markup
         return self.call("sendMessage", **params)["message_id"]
 
-    def edit(self, message_id: int, text: str) -> None:
-        """Replace a message's text and remove its buttons."""
+    def edit(self, message_id: int, text: str, reply_markup: dict | None = None) -> None:
+        """Replace a message's text and buttons. Without new buttons, the old ones are removed."""
+        params = {"reply_markup": reply_markup} if reply_markup else {}
         self.call("editMessageText", chat_id=self.owner_id, message_id=message_id,
-                  text=text[:MAX_MESSAGE], link_preview_options={"is_disabled": True})
+                  text=text[:MAX_MESSAGE], link_preview_options={"is_disabled": True}, **params)
 
     def updates(self, offset: int, wait: int = 50) -> list[dict]:
         return self.call("getUpdates", offset=offset, timeout=wait,

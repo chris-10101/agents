@@ -1,0 +1,97 @@
+# What the agent can offer or link to in GoHire messages. It picks one per message, or none.
+#
+# To add one, copy a block and give it a new name. Results are compared by name.
+#   what:       what it is, and how to offer it
+#   link:       optional. The only links messages may contain are the ones in this file
+#   audience:   who it suits
+#   when:       the best moment to use it
+#   campaigns:  which campaigns may use it. No other campaign ever sees it. Use `all` for every one
+#   make:       optional. How to make it, if it is made afresh for each lead. The agent makes one per company
+
+ideas:
+  what: Two or three ideas for the thing we noticed, sent if they say yes.
+  audience: Anyone.
+  when: A good first offer.
+  campaigns: [franchise, hiring_now, startups]
+
+useful_tip:
+  what: One practical suggestion they can use without us, given in the message itself.
+  audience: Anyone, when a finding gives us something practical to suggest.
+  when: Before they have answered.
+  campaigns: [franchise, hiring_now, startups]
+
+booking_link:
+  what: A short demo, booked online.
+  link: https://gohire.io/demo-request   # HubSpot, in Nihad's name
+  audience: People who run hiring or operations.
+  when: Once they have shown interest. A link in a first cold email can hurt delivery.
+  campaigns: [franchise, hiring_now, startups]
+
+free_trial:
+  what: Try it themselves, with no credit card.
+  link: https://app.gohire.io/login/new
+  audience: People who would rather look than talk, usually at smaller companies.
+  when: Once they have shown interest, or as a last offer to someone who hasn't answered.
+  campaigns: [franchise, hiring_now, startups]
+
+right_person:
+  what: Ask who the best person to speak to would be.
+  audience: Anyone who may not deal with hiring.
+  when: When nobody has answered.
+  campaigns: [franchise, hiring_now, startups]
+
+
+# Made afresh for each lead. Offered in the first email, and sent once they say yes.
+
+advert_rewrite:
+  what: One of their live job adverts, rewritten to be clearer and more appealing.
+  audience: Companies with an advert we can read in full.
+  when: The first email, or given in full later to someone who hasn't answered.
+  make: >
+    Read the whole advert. Open with why someone would want this job, then what they'd do, what they need and how to apply. Keep
+    every fact, add none, and mark gaps such as [pay range].
+  campaigns: [franchise, hiring_now, startups]
+
+application_check:
+  what: What applying for a job there asks of someone, step by step, with two or three simple fixes.
+  audience: Companies whose application form, or instructions for applying, we can read.
+  when: The first email, or given in full later to someone who hasn't answered.
+  make: >
+    List each step and everything the form asks for, as the pages show it. Say where a busy person might give up and the
+    smallest change that would help. Praise what already works.
+  campaigns: [franchise, hiring_now, startups]
+
+opening_plan:
+  what: A hiring plan for a new site, working back from opening day.
+  audience: Companies with an opening date, or a clear date they need people by.
+  when: The first email, or given in full later to someone who hasn't answered.
+  make: >
+    Work back from the date: when each role needs to start, accept and be interviewed, allowing for notice periods. State
+    any assumption, such as a month's notice. Use only the roles they list.
+  campaigns: [franchise, hiring_now, startups]
+
+interview_kit:
+  what: Screening questions and a simple scorecard for one of their open jobs.
+  audience: Companies with a job open that several people are likely to apply for.
+  when: The first email, or given in full later to someone who hasn't answered.
+  make: >
+    Three screening questions, five interview questions that suit this job and place, and what a good answer sounds like.
+    End with a scorecard of four or five things to mark out of five. Nothing about age, health, family, religion or background.
+  campaigns: [franchise, hiring_now, startups]
+
+local_snapshot:
+  what: What nearby employers are offering for the same job right now.
+  audience: Companies hiring for a common role in one town or city.
+  when: The first email, or given in full later to someone who hasn't answered.
+  make: >
+    Search for the role and town, then read two or more nearby employers' own job pages. Compare only what those pages
+    state, such as pay, hours and perks, with the date you looked. Say it is a handful of adverts, not a survey.
+  campaigns: [franchise, hiring_now, startups]
+
+something_new:
+  what: Something else useful that you thought of yourself.
+  audience: Anyone, when it beats everything else here.
+  when: The first email, or given in full later to someone who hasn't answered.
+  make: >
+    Your own idea, made to the same standard. Say in the title exactly what it is.
+  campaigns: [franchise, hiring_now, startups]
